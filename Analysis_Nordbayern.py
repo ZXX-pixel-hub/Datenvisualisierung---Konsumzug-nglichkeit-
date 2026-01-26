@@ -1,15 +1,18 @@
 import pandas as pd
 import matplotlib.pyplot as plt
+from pathlib import Path
 
-def read_inkar_csv(path):
-    df = pd.read_csv(path, sep=";", encoding="utf-8-sig")  # INKAR often uses ; and BOM
-    df.columns = df.columns.str.strip()                    # removes spaces
+BASE = Path(r"C:\Users\Mary-Joyce\Documents\Datenvisualisierung\Datenvisualisierung---Konsumzug-nglichkeit-")
+
+def read_inkar(name):
+    df = pd.read_csv(BASE / name, sep=";", encoding="utf-8-sig", dtype={"Kennziffer": "string"})
+    df.columns = df.columns.str.strip().str.replace("\ufeff", "")
     return df
 
-nah = pd.read_csv(r"C:\Users\Mary-Joyce\Downloads\Tabelle Nahversorgung.csv", sep=None, engine="python")
-area = pd.read_csv(r"C:\Users\Mary-Joyce\Downloads\Tabelle Bodenfläche Bayern.csv", sep=None, engine="python")
-pop = pd.read_csv(r"C:\Users\Mary-Joyce\Downloads\Tabelle Bevölkerung Bayern.csv", sep=None, engine="python")
-kauf = pd.read_csv(r"C:\Users\Mary-Joyce\Downloads\Einzelhandelsrelevante Kaufkraft.csv", sep=None, engine="python")
+nah  = read_inkar("Tabelle Nahversorgung.csv")
+area = read_inkar("Tabelle Bodenfläche Bayern.csv")
+pop  = read_inkar("Tabelle Bevölkerung Bayern.csv")
+kauf = read_inkar("Einzelhandelsrelevante Kaufkraft.csv")
 
 # =========================
 # 1. Bereinigung
@@ -27,6 +30,7 @@ area["area_km2"] = clean_value(area["Bodenfläche gesamt qkm"])
 pop["population"] = clean_value(pop["Bevölkerung (mit BBSR-Zensuskorrekturen)"])
 kauf["kaufkraft"] = clean_value(kauf["Einzelhandelsrelevante Kaufkraft"])
 
+
 # =========================
 # 2. Merge
 # =========================
@@ -36,6 +40,13 @@ df = (
     .merge(area[["Kennziffer", "area_km2"]], on="Kennziffer")
     .merge(nah[["Kennziffer", "nahversorgung"]], on="Kennziffer")
 )
+ 
+# Clean Kennziffer as identifier
+df["Kennziffer_str"] = df["Kennziffer"].astype("string").str.strip().str.replace(r"\.0$", "", regex=True).str.zfill(5)
+
+# Keep only Nordbayern (Oberfranken 094, Mittelfranken 095, Unterfranken 096)
+df = df[df["Kennziffer_str"].str.startswith(("094", "095", "096"))].copy()
+print(df[["Kennziffer_str", "Raumeinheit"]].head(10).to_string(index=False))
 
 # =========================
 # 3. Berechnung Bevoelkerungsdichte
@@ -53,48 +64,41 @@ kreisfreie_staedte = {
     "Amberg", "Ansbach"
 }
 
-df["typ"] = df["Raumeinheit"].apply(
-    lambda x: "Urban" if x in kreisfreie_staedte else "Rural"
-)
+df["typ"] = df["Raumeinheit"].astype(str).apply(lambda x: "Urban" if ", Stadt" in x or "Landeshauptstadt" in x else "Rural")
 
 # =========================
-# 5. Nordbayern
+# 5. Grafiken
 # =========================
-nordbayern_codes = {
-    9161, 9162, 9163, 9164, 9165, 9166, 9167, 9168, 9169,
-    9561, 9562, 9563, 9564, 9565, 9566, 9567,
-    9761, 9762, 9763, 9764, 9765, 9766
-}
+df_nb = df.copy()
+# 1️-Access to shops (key graph)
+if df_nb.empty:
+    raise ValueError("df_nb is empty — something emptied it after filtering (should not happen).")
+if df_nb["typ"].nunique() < 2:
+    raise ValueError("Only one typ category present; cannot compare Urban vs Rural.")
 
-df = df[df["Kennziffer"].astype(int).isin(nordbayern_codes)]
-
-# =========================
-# 6. Grafiken
-# =========================
-
-# 1️⃣ Accès aux commerces (graphique clé)
-plt.figure()
-df.boxplot(column="nahversorgung", by="typ")
-plt.title("Accès aux supermarchés / discounters\nUrbain vs rural (Nordbayern)")
-plt.suptitle("")
-plt.ylabel("Nahversorgung")
+fig, ax = plt.subplots()
+df_nb.boxplot(column="nahversorgung", by="typ", ax=ax)
+fig.suptitle("")  # remove automatic grouped title
+ax.set_title("Nahversorgung – Urban vs Rural (Nordbayern)")
+ax.set_ylabel("Nahversorgung")
 plt.show()
 
-# 2️⃣ Densité pop vs accès
+
+# 2️- Bevölkerungsdichte vs Nahversorgung
 plt.figure()
 for t, sub in df.groupby("typ"):
     plt.scatter(sub["bevoelkerungsdichte"], sub["nahversorgung"], label=t)
 
-plt.xlabel("Densité de population (hab/km²)")
-plt.ylabel("Accès aux commerces")
-plt.title("Densité de population et accès aux commerces")
+plt.xlabel("Bevölkerungsdichte (pop/km²)")
+plt.ylabel("Zugang zu Geschäften")
+plt.title("Bevölkerungsdichte und Nahversorgung")
 plt.legend()
 plt.show()
 
-# 3️⃣ Pouvoir d’achat (contexte)
+# 3️- Einzelhandelsrelevante Kaufkraft (Kontext)
 plt.figure()
 df.groupby("typ")["kaufkraft"].median().plot(kind="bar")
-plt.title("Pouvoir d’achat – médiane\nUrbain vs rural")
+plt.title("Einzelhandelsrelevantekaufkraft – Median\nStädtisch vs Ländlich")
 plt.ylabel("Kaufkraft")
 plt.show()
 
