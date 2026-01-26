@@ -66,3 +66,20 @@ Vielmehr zeigt sich, dass:
 
 ---
 
+## ⚙️ Technische Hinweise
+- Programmiersprache: **Python 3.14.0**
+- Zentrale Bibliotheken:
+  - pandas
+  - matplotlib
+- Die Daten werden aus CSV-Dateien eingelesen und automatisch bereinigt.
+
+---
+
+## 📚 Datenquellen
+- INKAR – Indikatoren und Karten zur Raum- und Stadtentwicklung  
+
+---
+
+## ✨ Ziel des Projekts
+Dieses Projekt möchte zeigen, wie Daten genutzt werden können, um verbreitete Annahmen kritisch zu hinterfragen und komplexe gesellschaftliche Themen **verständlich und visuell zugänglich** darzustellen.
+
